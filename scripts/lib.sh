@@ -27,6 +27,16 @@ ROUTER_DIR="${ROUTER_DIR:-/data/adb/router}"
 : "${LEASE_TIME:=43200}"
 : "${DNS_MODE:=upstream}"
 : "${CUSTOM_DNS:=}"
+: "${ADBLOCK_ENABLED:=0}"
+: "${ADBLOCK_PROFILE:=heavy}"          # heavy = HaGeZi PRO++ + TIF Mini, basic = AdGuard only
+: "${ADBLOCK_VERSION:=v1.0.0}"
+: "${ADBLOCK_ARCH:=auto}"
+: "${ADBLOCK_BIN:=auto}"
+: "${ADBLOCK_DIR:=$ROUTER_DIR/adguard}"
+: "${ADBLOCK_WEB:=127.0.0.1:3000}"     # web UI is never exposed to the LAN
+: "${ADBLOCK_UPSTREAM:=auto}"
+: "${ADBLOCK_PASSWORD_HASH:=}"
+[ -z "$ADBLOCK_PASSWORD_HASH" ] && ADBLOCK_PASSWORD_HASH='$2a$10$ljJTfr0E70d6kvMNEEzRXukEAjgnbBV0q5Fa6kwqkU2hZ2Sj7Tm/S'
 : "${HOSTAPD_BIN:=auto}"
 : "${BUSYBOX_BIN:=auto}"
 : "${MODULE_ID:=usb_wifi_router}"
@@ -177,6 +187,45 @@ find_busybox() {
   return 1
 }
 
+adguard_arch() {
+  [ -n "$ADBLOCK_ARCH" ] && [ "$ADBLOCK_ARCH" != auto ] && { echo "$ADBLOCK_ARCH"; return 0; }
+  _abi=$(getprop ro.product.cpu.abi 2>/dev/null)
+  [ -z "$_abi" ] && _abi=$(uname -m 2>/dev/null)
+  case "$_abi" in
+    arm64-v8a|aarch64|arm64) echo arm64 ;;
+    armeabi-v7a|armv7l|arm*) echo armv7 ;;
+    x86_64|amd64) echo amd64 ;;
+    x86|i686) echo 386 ;;
+    *) echo arm64 ;;
+  esac
+}
+
+adguard_download_url() {
+  echo "https://github.com/AdguardTeam/AdGuardHome/releases/download/$ADBLOCK_VERSION/AdGuardHome_linux_$(adguard_arch).tar.gz"
+}
+
+adguard_bin() {
+  for _p in "$ADBLOCK_BIN" "$ADBLOCK_DIR/AdGuardHome" "$ROUTER_DIR/adguard/AdGuardHome"; do
+    [ "$_p" = auto ] && continue
+    [ -n "$_p" ] && [ -x "$_p" ] && { echo "$_p"; return 0; }
+  done
+  return 1
+}
+
+# Redirect all AP-client port-53 traffic to the local sinkhole. This catches
+# clients that still have the old upstream DNS address in a cached lease.
+ensure_dns_dnat() {
+  [ "$ADBLOCK_ENABLED" = 1 ] || return 0
+  iptables -t nat -C PREROUTING -i "$AP_IF" -p udp --dport 53 \
+    -j DNAT --to-destination "$LAN_IP:53" 2>/dev/null || \
+    iptables -t nat -I PREROUTING 1 -i "$AP_IF" -p udp --dport 53 \
+      -j DNAT --to-destination "$LAN_IP:53" 2>/dev/null
+  iptables -t nat -C PREROUTING -i "$AP_IF" -p tcp --dport 53 \
+    -j DNAT --to-destination "$LAN_IP:53" 2>/dev/null || \
+    iptables -t nat -I PREROUTING 1 -i "$AP_IF" -p tcp --dport 53 \
+      -j DNAT --to-destination "$LAN_IP:53" 2>/dev/null
+}
+
 escape_sed() {
   ESCAPED=$(printf '%s' "$1" | sed 's/[&|\\]/\\&/g')
 }
@@ -224,9 +273,11 @@ write_runtime_env() {
     echo "AP_IF='$AP_IF'"
     echo "GATEWAY='$GATEWAY'"
     echo "DNS_SERVER='$DNS_SERVER'"
+    echo "DNS_UPSTREAM='${DNS_UPSTREAM:-}'"
     echo "WAN_TABLE='$WAN_TABLE'"
     echo "HOSTAPD_BIN_RESOLVED='$HOSTAPD_BIN_RESOLVED'"
     echo "BUSYBOX_BIN_RESOLVED='$BUSYBOX_BIN_RESOLVED'"
+    echo "ADBLOCK_BIN_RESOLVED='${ADBLOCK_BIN_RESOLVED:-}'"
   } > "$ROUTER_DIR/runtime.env"
 }
 

@@ -27,6 +27,11 @@ udhcpd_alive() {
   return 1
 }
 
+adguard_listening() {
+  [ "$ADBLOCK_ENABLED" = 1 ] || return 0
+  ss -ulnp 2>/dev/null | grep -q "$LAN_IP:53"
+}
+
 start_hostapd() {
   if [ "$HOSTAPD_DAEMON" = 1 ]; then
     "$HOSTAPD_BIN_RESOLVED" -B "$ROUTER_DIR/hostapd.conf" >> "$LOG_FILE" 2>&1
@@ -54,6 +59,20 @@ while true; do
     ip link set "$AP_IF" up 2>/dev/null
   fi
 
+  if [ "$ADBLOCK_ENABLED" = 1 ]; then
+    if ! adguard_listening; then
+      log "watchdog: adguard DNS down, restarting"
+      for _p in $(pidof AdGuardHome 2>/dev/null); do kill "$_p" 2>/dev/null; done
+      rm -f "$PID_DIR/adguard.pid"
+      sleep 2
+      "$SD/start-adguard.sh" >> "$LOG_FILE" 2>&1
+    elif [ ! -f "$PID_DIR/adguard.pid" ] || \
+         ! kill -0 "$(cat "$PID_DIR/adguard.pid" 2>/dev/null)" 2>/dev/null; then
+      _p=$(pidof AdGuardHome 2>/dev/null | awk '{print $1}')
+      [ -n "$_p" ] && echo "$_p" > "$PID_DIR/adguard.pid"
+    fi
+  fi
+
   if ! udhcpd_alive; then
     log "watchdog: udhcpd down, restarting"
     pkill -f "udhcpd.conf" 2>/dev/null
@@ -71,6 +90,7 @@ while true; do
   fi
 
   ensure_forwarding
+  ensure_dns_dnat
   ensure_rules
   sleep "$WATCHDOG_INTERVAL"
 done

@@ -13,6 +13,15 @@ _g=$(detect_gateway)
 GATEWAY="$_g"
 DNS_SERVER=$(detect_dns)
 [ -n "$DNS_SERVER" ] || DNS_SERVER="$GATEWAY"
+DNS_UPSTREAM="$DNS_SERVER"
+if [ "$ADBLOCK_ENABLED" = 1 ]; then
+  # Clients get the local sinkhole; AdGuard forwards to the real upstream.
+  DNS_SERVER="$LAN_IP"
+  [ "$ADBLOCK_UPSTREAM" = auto ] || DNS_UPSTREAM="$ADBLOCK_UPSTREAM"
+  ADBLOCK_BIN_RESOLVED=$(adguard_bin)
+  [ -n "$ADBLOCK_BIN_RESOLVED" ] || \
+    log "generate: AdGuard Home binary not found; install it or set ADBLOCK_BIN"
+fi
 WAN_TABLE=$(detect_table)
 HOSTAPD_BIN_RESOLVED=$(find_hostapd)
 BUSYBOX_BIN_RESOLVED=$(find_busybox)
@@ -66,6 +75,22 @@ replace_token "$ROUTER_DIR/udhcpd.conf" "@LAN_MASK@" "$LAN_MASK"
 replace_token "$ROUTER_DIR/udhcpd.conf" "@LEASE_TIME@" "$LEASE_TIME"
 replace_token "$ROUTER_DIR/udhcpd.conf" "@PID_DIR@" "$PID_DIR"
 
+if [ "$ADBLOCK_ENABLED" = 1 ]; then
+  mkdir -p "$ADBLOCK_DIR/work" 2>/dev/null
+  chmod 700 "$ADBLOCK_DIR/work" 2>/dev/null
+  case "$ADBLOCK_PROFILE" in
+    basic) _agh_tpl=adguard-basic.yaml.tpl ;;
+    *)     _agh_tpl=adguard-heavy.yaml.tpl ;;
+  esac
+  cp "$TPL_DIR/$_agh_tpl" "$ADBLOCK_DIR/AdGuardHome.yaml" || exit 1
+  replace_token "$ADBLOCK_DIR/AdGuardHome.yaml" "@ADBLOCK_WEB@" "$ADBLOCK_WEB"
+  replace_token "$ADBLOCK_DIR/AdGuardHome.yaml" "@LAN_IP@" "$LAN_IP"
+  replace_token "$ADBLOCK_DIR/AdGuardHome.yaml" "@DNS_UPSTREAM@" "$DNS_UPSTREAM"
+  replace_token "$ADBLOCK_DIR/AdGuardHome.yaml" "@ADBLOCK_PASSWORD_HASH@" "$ADBLOCK_PASSWORD_HASH"
+  replace_token "$ADBLOCK_DIR/AdGuardHome.yaml" "@ADBLOCK_DIR@" "$ADBLOCK_DIR"
+  chmod 600 "$ADBLOCK_DIR/AdGuardHome.yaml" 2>/dev/null
+fi
+
 [ -f "$PID_DIR/udhcpd.leases" ] || : > "$PID_DIR/udhcpd.leases"
-log "config: WAN=$WAN_IF AP=$AP_IF TABLE=$WAN_TABLE GW=$GATEWAY DNS=$DNS_SERVER"
+log "config: WAN=$WAN_IF AP=$AP_IF TABLE=$WAN_TABLE GW=$GATEWAY DNS=$DNS_SERVER UPSTREAM=$DNS_UPSTREAM"
 echo "generated configs for WAN=$WAN_IF AP=$AP_IF GW=$GATEWAY DNS=$DNS_SERVER"

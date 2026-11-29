@@ -41,12 +41,19 @@ fi
 ip link set "$AP_IF" up 2>/dev/null
 ip -4 addr show "$AP_IF" 2>/dev/null | grep "inet " >> "$LOG_FILE"
 
-# DHCP server. Clients use the upstream gateway for DNS by default; no local
-# DNS daemon is required (broken dnsmasq on some kernels is avoided).
+# Optional DNS sinkhole. Start before DHCP so every new lease gets a live
+# local DNS resolver. The generated udhcpd config hands out LAN_IP when enabled.
+if [ "$ADBLOCK_ENABLED" = 1 ]; then
+  "$SD/start-adguard.sh" >> "$LOG_FILE" 2>&1 || log "router: adguard start failed"
+fi
+
+# DHCP server. A local DNS sinkhole is used when enabled; otherwise clients
+# use the detected upstream DNS. Broken dnsmasq on some kernels is avoided.
 "$BUSYBOX_BIN_RESOLVED" udhcpd "$ROUTER_DIR/udhcpd.conf" >> "$LOG_FILE" 2>&1
 log "udhcpd launched: $BUSYBOX_BIN_RESOLVED"
 
 ensure_forwarding
+ensure_dns_dnat
 ensure_rules
 restore_adb
 
