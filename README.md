@@ -116,7 +116,9 @@ iptables -t nat -S PREROUTING | grep DNAT
 
 A healthy ad blocker answers filtered domains with `0.0.0.0` and normal domains
 with real A records; `/data/adb/router/adguard/work/data/querylog.json` and the
-loopback-only web UI at `127.0.0.1:3000` show client queries.
+loopback-only web UI at `127.0.0.1:3000` show client queries. Core Instagram
+graph endpoints are whitelisted in the bundled templates so heavy lists do not
+break login/messaging.
 
 A healthy watchdog shows **PPID `1`**, SID equal to its own PID, and only one
 `watchdog.sh` instance.

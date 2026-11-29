@@ -123,7 +123,12 @@ filters:
     name: HaGeZi TIF Mini
     id: 1002
 whitelist_filters: []
-user_rules: []
+user_rules:
+  - '@@||graph.instagram.com^'
+  - '@@||graph-fallback.instagram.com^'
+  - '@@||test-gateway.instagram.com^'
+  - '@@||i.instagram.com^'
+  - '@@||firebaselogging.googleapis.com^'
 dhcp:
   dhcpv4:
     gateway_ip: ""
