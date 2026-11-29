@@ -1,0 +1,8 @@
+*.log
+*.pid
+*.leases
+*.bak.*
+config.env
+/data/
+/out/
+.DS_Store

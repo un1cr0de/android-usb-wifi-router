@@ -1,0 +1,6 @@
+id=usb_wifi_router
+name=USB Ethernet to Wi-Fi Router
+version=1.0
+versionCode=1
+author=android-usb-wifi-router
+description=Turn a rooted Android phone with a USB Ethernet adapter into a 24/7 5GHz/2.4GHz access point. No system partition writes.
