@@ -21,7 +21,7 @@ done
 [ -f "$ROUTER_DIR/config.env" ] || cp "$REPO/config.env.example" "$ROUTER_DIR/config.env"
 
 # Runtime scripts and templates.
-for f in lib.sh generate-configs.sh router.sh watchdog.sh start-watchdog.sh start-adguard.sh rollback.sh; do
+for f in lib.sh generate-configs.sh router.sh watchdog.sh start-watchdog.sh start-adguard.sh udhcpc-wan.sh rollback.sh; do
   cp "$REPO/scripts/$f" "$ROUTER_DIR/$f" || exit 1
 done
 for f in hostapd.conf.tpl udhcpd.conf.tpl adguard-heavy.yaml.tpl adguard-basic.yaml.tpl; do

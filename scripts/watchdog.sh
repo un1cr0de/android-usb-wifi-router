@@ -95,6 +95,31 @@ while true; do
     rm -f "$PID_DIR/wan-missing.flag" 2>/dev/null
   fi
 
+  # If the adapter came back with link but Android did not run its DHCP client,
+  # acquire a lease ourselves. Retry at most once a minute after a failure.
+  if [ -n "$WAN_IF" ] && ip link show "$WAN_IF" >/dev/null 2>&1 && \
+     ! ip -4 addr show "$WAN_IF" 2>/dev/null | grep -q "inet "; then
+    _df="$PID_DIR/wan-dhcp.flag"
+    _try=0
+    if [ -f "$_df" ]; then
+      _now=$(date +%s 2>/dev/null)
+      _old=$(stat -c %Y "$_df" 2>/dev/null)
+      if [ -n "$_now" ] && [ -n "$_old" ] && [ $((_now - _old)) -ge 60 ]; then
+        _try=1
+      fi
+    else
+      _try=1
+    fi
+    if [ "$_try" -eq 1 ]; then
+      : > "$_df"
+      log "watchdog: $WAN_IF has link but no IPv4, running DHCP"
+      timeout 15 "$BUSYBOX_BIN_RESOLVED" udhcpc -i "$WAN_IF" -n -q -t 3 -T 2 \
+        -s "$ROUTER_DIR/udhcpc-wan.sh" >> "$LOG_FILE" 2>&1
+    fi
+  else
+    rm -f "$PID_DIR/wan-dhcp.flag" 2>/dev/null
+  fi
+
   ensure_forwarding
   ensure_fallback_wan
   ensure_dns_dnat

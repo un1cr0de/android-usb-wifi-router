@@ -6,7 +6,7 @@ Turn a rooted Android phone with a USB Ethernet adapter into a sempre-on router:
 - **LAN:** a virtual AP interface (`swlan0` on many Samsung devices) hosts a standalone `hostapd` AP.
 - **Clients:** receive `192.168.43.x` from `udhcpd`, with gateway `.1` and DNS from the local sinkhole (or the upstream modem when disabled).
 - **DNS ad blocking:** optional AdGuard Home arm64 binary on `LAN_IP:53`, with AdGuard DNS filter + HaGeZi PRO++ and TIF Mini lists. All AP-client port-53 traffic is DNATed to it, even if a client still has an old DNS lease.
-- **Survival:** a Magisk boot hook starts everything; a single detached watchdog repairs hostapd, DHCP, AdGuard Home, the LAN address, NAT, routes and the USB host port.
+- **Survival:** a Magisk boot hook starts everything; a single detached watchdog repairs hostapd, DHCP, AdGuard Home, the LAN address, NAT, routes and the USB host port. If USB Ethernet reappears without an IPv4 lease, the watchdog runs BusyBox `udhcpc` to recover it.
 
 No `/system`, `/vendor` or `/boot` writes. No flashing, wiping or partition changes.
 
