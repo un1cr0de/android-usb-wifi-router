@@ -2,7 +2,7 @@
 
 Turn a rooted Android phone with a USB Ethernet adapter into a sempre-on router:
 
-- **WAN:** USB Ethernet (`eth0`, `usb0`, …) gets its address by DHCP from the modem/upstream router.
+- **WAN:** USB Ethernet (`eth0`, `usb0`, …) gets its address by DHCP from the modem/upstream router. If the adapter physically disappears after a reboot, AP clients fall back to the existing `wlan0` STA through NAT; the STA address and adb-over-Wi-Fi stay untouched.
 - **LAN:** a virtual AP interface (`swlan0` on many Samsung devices) hosts a standalone `hostapd` AP.
 - **Clients:** receive `192.168.43.x` from `udhcpd`, with gateway `.1` and DNS from the local sinkhole (or the upstream modem when disabled).
 - **DNS ad blocking:** optional AdGuard Home arm64 binary on `LAN_IP:53`, with AdGuard DNS filter + HaGeZi PRO++ and TIF Mini lists. All AP-client port-53 traffic is DNATed to it, even if a client still has an old DNS lease.
@@ -17,7 +17,7 @@ This is "universal" in the sense that **device-specific values are detected or c
 | Requirement | Notes |
 |---|---|
 | Root (Magisk recommended) | Scripts run as `uid=0`. |
-| USB Ethernet adapter with kernel driver | Tested with Realtek `r8152`. `eth0`/`usb0`/`enx*` are auto-detected. |
+| USB Ethernet adapter with kernel driver | Tested with Realtek `r8152`. `eth0`/`usb0`/`enx*` are auto-detected. A working `wlan0` STA can serve as `FALLBACK_WAN` when the adapter is absent. |
 | `hostapd` binary | Looks in `/vendor/bin/hw/hostapd`, `/vendor/bin/hostapd`, `/system/bin/hostapd`. Some ROMs omit it — install one first. |
 | `busybox` with `udhcpd` | Magisk busybox works. `dnsmasq` is intentionally not used. |
 | `cmd wifi start-softap` | Used only to create the virtual AP interface. The framework may fail to finish 5 GHz; the interface usually survives and is then driven by our `hostapd`. |
@@ -60,7 +60,8 @@ Common options:
 |---|---|
 | `SSID`, `PASSWORD` | AP identity. Defaults: `SAP5Ghz` / `valkyrie`. |
 | `BAND`, `CHANNEL`, `FREQUENCY`, `COUNTRY` | `5` / `149` / `5745` / `ID` by default. |
-| `WAN_IF` | `auto` or an explicit interface (`eth0`). |
+| `WAN_IF` | `auto` or an explicit interface (`eth0`). Falls back to `FALLBACK_WAN` when no USB WAN has carrier. |
+| `FALLBACK_WAN` | `wlan0` by default; emergency NAT backhaul, or `""` to disable. |
 | `AP_IF` | `auto` (uses `swlan0` if present/created). |
 | `GATEWAY`, `WAN_TABLE` | `auto` reads DHCP/Android properties; override if detection fails. |
 | `LAN_IP`, `LAN_NET`, `LAN_MASK` | LAN gateway and subnet. |

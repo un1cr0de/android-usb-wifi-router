@@ -80,16 +80,23 @@ while true; do
     "$BUSYBOX_BIN_RESOLVED" udhcpd "$ROUTER_DIR/udhcpd.conf" >> "$LOG_FILE" 2>&1
   fi
 
-  # Recreate eth0 if the USB host port dropped.
+  # Recreate eth0 if the USB host port dropped. Log once, then keep AP clients
+  # online through the STA if the adapter is physically gone.
   _w=$(detect_wan)
   if [ -z "$_w" ]; then
-    log "watchdog: WAN missing, forcing USB host mode"
+    if [ ! -f "$PID_DIR/wan-missing.flag" ]; then
+      log "watchdog: WAN missing, forcing USB host mode / using STA fallback"
+      : > "$PID_DIR/wan-missing.flag"
+    fi
     echo ON > /sys/devices/virtual/host_notify/usb_otg/mode 2>/dev/null
     [ -e /sys/devices/virtual/host_notify/usb_otg/booster ] && \
       echo ON > /sys/devices/virtual/host_notify/usb_otg/booster 2>/dev/null
+  else
+    rm -f "$PID_DIR/wan-missing.flag" 2>/dev/null
   fi
 
   ensure_forwarding
+  ensure_fallback_wan
   ensure_dns_dnat
   ensure_rules
   sleep "$WATCHDOG_INTERVAL"

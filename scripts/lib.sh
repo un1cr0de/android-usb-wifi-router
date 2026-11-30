@@ -16,6 +16,7 @@ ROUTER_DIR="${ROUTER_DIR:-/data/adb/router}"
 : "${HOSTAPD_CTRL:=/data/vendor/wifi/hostapd/ctrl}"
 : "${HOSTAPD_DAEMON:=0}"
 : "${WAN_IF:=auto}"
+: "${FALLBACK_WAN:=wlan0}"        # STA backhaul when USB Ethernet is physically absent
 : "${AP_IF:=auto}"
 : "${WAN_TABLE:=auto}"
 : "${GATEWAY:=auto}"
@@ -98,6 +99,13 @@ ensure_wan() {
     fi
     sleep 5
     _w=$(detect_wan)
+  fi
+  if [ -z "$_w" ] && [ -n "$FALLBACK_WAN" ] && [ "$FALLBACK_WAN" != auto ]; then
+    if ip -4 addr show "$FALLBACK_WAN" 2>/dev/null | grep -q "inet "; then
+      log "WAN missing, using STA fallback $FALLBACK_WAN"
+      WAN_IF="$FALLBACK_WAN"
+      return 0
+    fi
   fi
   [ -n "$_w" ] || return 1
   WAN_IF="$_w"
@@ -224,6 +232,27 @@ ensure_dns_dnat() {
     -j DNAT --to-destination "$LAN_IP:53" 2>/dev/null || \
     iptables -t nat -I PREROUTING 1 -i "$AP_IF" -p tcp --dport 53 \
       -j DNAT --to-destination "$LAN_IP:53" 2>/dev/null
+}
+
+# If the USB Ethernet adapter disappears (hub reset, unplugged OTG cable),
+# keep AP clients online through the phone's existing Wi-Fi STA. This never
+# changes the STA address or adb-over-Wi-Fi; it only adds a NAT escape path.
+ensure_fallback_wan() {
+  [ -n "$FALLBACK_WAN" ] || return 0
+  [ "$FALLBACK_WAN" != "$WAN_IF" ] || return 0
+  if ip -4 addr show "$WAN_IF" 2>/dev/null | grep -q "inet "; then
+    iptables -t nat -D POSTROUTING -s "$LAN_NET" -o "$FALLBACK_WAN" -j MASQUERADE 2>/dev/null
+    return 0
+  fi
+  if ! ip -4 addr show "$FALLBACK_WAN" 2>/dev/null | grep -q "inet "; then
+    return 0
+  fi
+  iptables -t nat -C POSTROUTING -s "$LAN_NET" -o "$FALLBACK_WAN" -j MASQUERADE 2>/dev/null || \
+    iptables -t nat -A POSTROUTING -s "$LAN_NET" -o "$FALLBACK_WAN" -j MASQUERADE 2>/dev/null
+  iptables -C FORWARD -i "$AP_IF" -o "$FALLBACK_WAN" -j ACCEPT 2>/dev/null || \
+    iptables -I FORWARD 1 -i "$AP_IF" -o "$FALLBACK_WAN" -j ACCEPT 2>/dev/null
+  iptables -C FORWARD -i "$FALLBACK_WAN" -o "$AP_IF" -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || \
+    iptables -I FORWARD 1 -i "$FALLBACK_WAN" -o "$AP_IF" -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null
 }
 
 escape_sed() {

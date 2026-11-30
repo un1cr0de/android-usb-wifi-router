@@ -53,6 +53,7 @@ fi
 log "udhcpd launched: $BUSYBOX_BIN_RESOLVED"
 
 ensure_forwarding
+ensure_fallback_wan
 ensure_dns_dnat
 ensure_rules
 restore_adb

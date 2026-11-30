@@ -24,6 +24,11 @@ ip addr del "$LAN_IP/24" dev "$AP_IF" 2>/dev/null
 iptables -t nat -D POSTROUTING -s "$LAN_NET" -o "$WAN_IF" -j MASQUERADE 2>/dev/null
 iptables -D FORWARD -i "$AP_IF" -o "$WAN_IF" -j ACCEPT 2>/dev/null
 iptables -D FORWARD -i "$WAN_IF" -o "$AP_IF" -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null
+if [ -n "$FALLBACK_WAN" ] && [ "$FALLBACK_WAN" != "$WAN_IF" ]; then
+  iptables -t nat -D POSTROUTING -s "$LAN_NET" -o "$FALLBACK_WAN" -j MASQUERADE 2>/dev/null
+  iptables -D FORWARD -i "$AP_IF" -o "$FALLBACK_WAN" -j ACCEPT 2>/dev/null
+  iptables -D FORWARD -i "$FALLBACK_WAN" -o "$AP_IF" -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null
+fi
 iptables -t nat -D PREROUTING -i "$AP_IF" -p udp --dport 53 \
   -j DNAT --to-destination "$LAN_IP:53" 2>/dev/null
 iptables -t nat -D PREROUTING -i "$AP_IF" -p tcp --dport 53 \
